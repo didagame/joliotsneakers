@@ -102,8 +102,8 @@ footer button:focus-visible{outline:2px solid var(--accent)}
 @keyframes sway{0%,100%{transform:rotateX(2deg) rotateY(-4deg)}50%{transform:rotateX(-1deg) rotateY(4deg)}}
 @media (hover:none){.ill,.photo{animation:in3d .8s cubic-bezier(.2,.7,.2,1) both,sway 7s ease-in-out .8s infinite}}
 .rise{animation:rise .5s ease-out both}
-.w{display:inline-block;animation:wIn .45s ease-out both}
-@keyframes wIn{from{opacity:0;transform:translateY(.35em);filter:blur(2px)}to{opacity:1;transform:none;filter:none}}
+.w{animation:wIn .6s ease-out both}
+@keyframes wIn{from{opacity:0}to{opacity:1}}
 .delta.rise.last{animation:deltaIn .7s cubic-bezier(.2,1.6,.4,1) both;font-size:.95rem;padding:6px 14px}
 @keyframes deltaIn{0%{opacity:0;transform:scale(.4)}100%{opacity:1;transform:none}}
 .task{border:2px dashed var(--stamp);border-radius:10px;padding:14px 18px;display:flex;flex-direction:column;gap:6px;max-width:65ch}
@@ -799,7 +799,10 @@ function go(id){
   let sc=SC[id];
   while(sc&&sc.route){id=sc.route(S);sc=SC[id]}
   if(sc.delta)change(sc.delta,id==="plafond");
-  if(S.rep<=0&&!sc.special){S.firedFrom=id;id=["birmanie","ethiopie","rien"].includes(id)?"fired_deloc":"fired_rep"}
+  /* Réputation à 0 : on montre d'abord la page qui explique l'erreur, puis le licenciement */
+  if(S.rep<=0&&!sc.special){const f=["birmanie","ethiopie","rien"].includes(id)?"fired_deloc":"fired_rep";S.firedFrom=id;
+    if(sc.next&&!sc.choices)S.doom=f;else id=f}
+  if(SC[id].special==="fired")S.doom=null;
   S.seen=(S.seen||[]).concat(id);S.scene=id;save();render();
   const t=$("slide").getBoundingClientRect().top;if(t<0)window.scrollTo({top:window.scrollY+t-16});
 }
@@ -858,7 +861,7 @@ let render;render=function(){
     return;
   }
   m.innerHTML=h;
-  const btn=()=>{const b=document.createElement("button");b.type="button";b.className="go";b.textContent=sc.btn||"Continuer";b.onclick=()=>go(val(sc.next));m.appendChild(b);return b};
+  const btn=()=>{const b=document.createElement("button");b.type="button";b.className="go";b.textContent=S.doom?"Continuer":(sc.btn||"Continuer");b.onclick=()=>go(S.doom||val(sc.next));m.appendChild(b);return b};
   if(sc.quiz){if(!S.sq||S.sq.scene!==S.scene){S.sq={scene:S.scene,q:drawSceneQuiz()};save()}quizBlock(m,S.sq.q,()=>btn().focus())}else btn();
 }
 function special(sc,m,d){
@@ -939,18 +942,21 @@ function fx(m){
       set((-y*9).toFixed(2),(x*12).toFixed(2),(-x*26).toFixed(1),(-y*16).toFixed(1),((x+.5)*100).toFixed(0),((y+.5)*100).toFixed(0),1)});
     fig.addEventListener("pointerleave",()=>set(0,0,0,0,50,30,0));
   }
-  reveal(m,Math.min(t,900)*.5);
+  reveal(m,Math.max(1400,Math.min(t,1600)));
 }
 /* Les textes apparaissent mot à mot, puis les boutons ; le bonus ou le malus arrive en dernier.
    Un clic sur la page affiche tout d'un coup. */
 const TXT="p, h2, .quote, .ask",BLK=".delta, .res, .choices > button, button.go, .recap, .score, details, .task";
 let revealT=[],revealEnd=0;
+/* Une fois l'apparition finie, les mots redeviennent du texte normal : plus aucun effet, le gras reste net */
+function unwrapWords(root){const ps=new Set();root.querySelectorAll(".w").forEach(w=>{ps.add(w.parentNode);w.replaceWith(w.textContent)});ps.forEach(p=>p&&p.normalize())}
 function finishReveal(){revealT.forEach(clearTimeout);revealT=[];revealEnd=0;
-  document.querySelectorAll("#slide .w, #slide .rise").forEach(e=>{e.style.animation="none";e.style.opacity=1});
+  const sl=document.getElementById("slide");if(sl)unwrapWords(sl);
+  document.querySelectorAll("#slide .rise").forEach(e=>{e.style.animation="none";e.style.opacity=1});
   document.querySelectorAll("#slide [data-wait]").forEach(e=>{e.style.pointerEvents="";delete e.dataset.wait})}
 function reveal(root,t0){
   if(calm())return 0;
-  let t=t0;const WD=24,GAP=160;
+  let t=t0;const WD=70,GAP=450;
   const skip=e=>e.closest(".stage,figure,.res-list,.recap,button,.w,[hidden]")&&!e.matches(BLK);
   const els=[...root.querySelectorAll(TXT+","+BLK)].filter(e=>!skip(e)&&!(e.parentElement&&e.parentElement.closest(BLK+",.quote")&&!e.matches(".choices > button")));
   if(root.matches&&root.matches(TXT))els.unshift(root);
@@ -973,7 +979,8 @@ function reveal(root,t0){
       n.parentNode.replaceChild(f,n)});
     t+=GAP;
   });
-  revealEnd=Math.max(revealEnd,performance.now()+t+450);
+  revealEnd=Math.max(revealEnd,performance.now()+t+650);
+  revealT.push(setTimeout(()=>unwrapWords(root),t+700));
   return t;
 }
 document.addEventListener("click",e=>{const sl=$("slide");if(performance.now()<revealEnd&&sl&&sl.contains(e.target)&&!e.target.closest("a,button,input,canvas"))finishReveal()},true);
